@@ -1,0 +1,1329 @@
+setwd('D:/project/AKI进展/code新')
+
+iv <- read.csv('iv.csv')
+
+library(DescTools)
+PlotMiss(iv)
+iv <- iv[,-c(6,37,38,51,52)]
+library(VIM)
+set.seed(123)
+iv_imputed <- kNN(iv)[1:ncol(iv)]
+PlotMiss(iv_imputed)
+iv_imputed$progression <- factor(iv_imputed$progression)
+iv_imputed$gender <- factor(iv_imputed$gender,levels = c(1,2),labels = c('M','F'))
+iv_imputed$htn <- factor(iv_imputed$htn,levels = c(0,1),labels = c('no','yes'))
+iv_imputed$dm <- factor(iv_imputed$dm,levels = c(0,1),labels = c('no','yes'))
+iv_imputed$ami <- factor(iv_imputed$ami,levels = c(0,1),labels = c('no','yes'))
+iv_imputed$chf <- factor(iv_imputed$chf,levels = c(0,1),labels = c('no','yes'))
+iv_imputed$lung <- factor(iv_imputed$lung,levels = c(0,1),labels = c('no','yes'))
+iv_imputed$liver <- factor(iv_imputed$liver,levels = c(0,1),labels = c('no','yes'))
+iv_imputed$vaso <- factor(iv_imputed$vaso,levels = c(0,1),labels = c('no','yes'))
+iv_imputed$mv <- factor(iv_imputed$mv,levels = c(0,1),labels = c('no','yes'))
+#weight
+q <- quantile(iv_imputed$weight,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$weight)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$weight,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$weight<low,]$weight <- c[1]
+iv_imputed[iv_imputed$weight>up,]$weight <- c[2]
+rm(q,iqr,up,low,c)
+#hr_max
+q <- quantile(iv_imputed$hr_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$hr_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$hr_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$hr_max<low,]$hr_max <- c[1]
+iv_imputed[iv_imputed$hr_max>up,]$hr_max <- c[2]
+rm(q,iqr,up,low,c)
+#hr_min
+q <- quantile(iv_imputed$hr_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$hr_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$hr_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$hr_min<low,]$hr_min <- c[1]
+iv_imputed[iv_imputed$hr_min>up,]$hr_min <- c[2]
+rm(q,iqr,up,low,c)
+#sbp_max
+q <- quantile(iv_imputed$sbp_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$sbp_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$sbp_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$sbp_max<low,]$sbp_max <- c[1]
+iv_imputed[iv_imputed$sbp_max>up,]$sbp_max <- c[2]
+rm(q,iqr,up,low,c)
+#sbp_min
+q <- quantile(iv_imputed$sbp_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$sbp_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$sbp_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$sbp_min<low,]$sbp_min <- c[1]
+iv_imputed[iv_imputed$sbp_min>up,]$sbp_min <- c[2]
+rm(q,iqr,up,low,c)
+#dbp_max
+q <- quantile(iv_imputed$dbp_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$dbp_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$dbp_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$dbp_max<low,]$dbp_max <- c[1]
+iv_imputed[iv_imputed$dbp_max>up,]$dbp_max <- c[2]
+rm(q,iqr,up,low,c)
+#dbp_min
+q <- quantile(iv_imputed$dbp_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$dbp_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$dbp_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$dbp_min<low,]$dbp_min <- c[1]
+iv_imputed[iv_imputed$dbp_min>up,]$dbp_min <- c[2]
+rm(q,iqr,up,low,c)
+#mbp_max
+q <- quantile(iv_imputed$mbp_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$mbp_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$mbp_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$mbp_max<low,]$mbp_max <- c[1]
+iv_imputed[iv_imputed$mbp_max>up,]$mbp_max <- c[2]
+rm(q,iqr,up,low,c)
+#mbp_min
+q <- quantile(iv_imputed$mbp_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$mbp_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$mbp_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$mbp_min<low,]$mbp_min <- c[1]
+iv_imputed[iv_imputed$mbp_min>up,]$mbp_min <- c[2]
+rm(q,iqr,up,low,c)
+#rr_max
+q <- quantile(iv_imputed$rr_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$rr_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$rr_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$rr_max<low,]$rr_max <- c[1]
+iv_imputed[iv_imputed$rr_max>up,]$rr_max <- c[2]
+rm(q,iqr,up,low,c)
+#rr_min
+q <- quantile(iv_imputed$rr_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$rr_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$rr_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$rr_min<low,]$rr_min <- c[1]
+iv_imputed[iv_imputed$rr_min>up,]$rr_min <- c[2]
+rm(q,iqr,up,low,c)
+#t_max
+q <- quantile(iv_imputed$t_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$t_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$t_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$t_max<low,]$t_max <- c[1]
+iv_imputed[iv_imputed$t_max>up,]$t_max <- c[2]
+rm(q,iqr,up,low,c)
+#t_min
+q <- quantile(iv_imputed$t_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$t_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$t_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$t_minx<low,]$t_min <- c[1]
+iv_imputed[iv_imputed$t_min>up,]$t_min <- c[2]
+rm(q,iqr,up,low,c)
+#spo2_min
+q <- quantile(iv_imputed$spo2_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$spo2_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$spo2_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$spo2_min<low,]$spo2_min <- c[1]
+iv_imputed[iv_imputed$spo2_min>up,]$spo2_min <- c[2]
+rm(q,iqr,up,low,c)
+#wbc_max
+q <- quantile(iv_imputed$wbc_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$wbc_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$wbc_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$wbc_max<low,]$wbc_max <- c[1]
+iv_imputed[iv_imputed$wbc_max>up,]$wbc_max <- c[2]
+rm(q,iqr,up,low,c)
+#wbc_min
+q <- quantile(iv_imputed$wbc_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$wbc_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$wbc_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$wbc_min<low,]$wbc_min <- c[1]
+iv_imputed[iv_imputed$wbc_min>up,]$wbc_min <- c[2]
+rm(q,iqr,up,low,c)
+#plt_max
+q <- quantile(iv_imputed$plt_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$plt_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$plt_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$plt_max<low,]$plt_max <- c[1]
+iv_imputed[iv_imputed$plt_max>up,]$plt_max <- c[2]
+rm(q,iqr,up,low,c)
+#plt_min
+q <- quantile(iv_imputed$plt_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$plt_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$plt_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$plt_min<low,]$plt_min <- c[1]
+iv_imputed[iv_imputed$plt_min>up,]$plt_min <- c[2]
+rm(q,iqr,up,low,c)
+#hemoglobin_max
+q <- quantile(iv_imputed$hemoglobin_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$hemoglobin_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$hemoglobin_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$hemoglobin_max<low,]$hemoglobin_max <- c[1]
+iv_imputed[iv_imputed$hemoglobin_max>up,]$hemoglobin_max <- c[2]
+rm(q,iqr,up,low,c)
+#hemoglobin_min
+q <- quantile(iv_imputed$hemoglobin_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$hemoglobin_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$hemoglobin_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$hemoglobin_min<low,]$hemoglobin_min <- c[1]
+iv_imputed[iv_imputed$hemoglobin_min>up,]$hemoglobin_min <- c[2]
+rm(q,iqr,up,low,c)
+#glucose_max
+q <- quantile(iv_imputed$glucose_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$glucose_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$glucose_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$glucose_max<low,]$glucose_max <- c[1]
+iv_imputed[iv_imputed$glucose_max>up,]$glucose_max <- c[2]
+rm(q,iqr,up,low,c)
+#glucose_min
+q <- quantile(iv_imputed$glucose_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$glucose_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$glucose_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$glucose_min<low,]$glucose_min <- c[1]
+iv_imputed[iv_imputed$glucose_min>up,]$glucose_min <- c[2]
+rm(q,iqr,up,low,c)
+#bun_max
+q <- quantile(iv_imputed$bun_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$bun_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$bun_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$bun_max<low,]$bun_max <- c[1]
+iv_imputed[iv_imputed$bun_max>up,]$bun_max <- c[2]
+rm(q,iqr,up,low,c)
+#bun_min
+q <- quantile(iv_imputed$bun_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$bun_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$bun_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$bun_min<low,]$bun_min <- c[1]
+iv_imputed[iv_imputed$bun_min>up,]$bun_min <- c[2]
+rm(q,iqr,up,low,c)
+#creatinine_max
+q <- quantile(iv_imputed$creatinine_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$creatinine_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$creatinine_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$creatinine_max<low,]$creatinine_max <- c[1]
+iv_imputed[iv_imputed$creatinine_max>up,]$creatinine_max <- c[2]
+rm(q,iqr,up,low,c)
+#creatinine_min
+q <- quantile(iv_imputed$creatinine_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$creatinine_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$creatinine_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$creatinine_min<low,]$creatinine_min <- c[1]
+iv_imputed[iv_imputed$creatinine_min>up,]$creatinine_min <- c[2]
+rm(q,iqr,up,low,c)
+#sodium_max
+q <- quantile(iv_imputed$sodium_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$sodium_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$sodium_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$sodium_max<low,]$sodium_max <- c[1]
+iv_imputed[iv_imputed$sodium_max>up,]$sodium_max <- c[2]
+rm(q,iqr,up,low,c)
+#sodium_min
+q <- quantile(iv_imputed$sodium_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$sodium_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$sodium_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$sodium_min<low,]$sodium_min <- c[1]
+iv_imputed[iv_imputed$sodium_min>up,]$sodium_min <- c[2]
+rm(q,iqr,up,low,c)
+#potassium_max
+q <- quantile(iv_imputed$potassium_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$potassium_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$potassium_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$potassium_max<low,]$potassium_max <- c[1]
+iv_imputed[iv_imputed$potassium_max>up,]$potassium_max <- c[2]
+rm(q,iqr,up,low,c)
+#potassium_min
+q <- quantile(iv_imputed$potassium_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$potassium_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$potassium_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$potassium_min<low,]$potassium_min <- c[1]
+iv_imputed[iv_imputed$potassium_min>up,]$potassium_min <- c[2]
+rm(q,iqr,up,low,c)
+#chloride_max
+q <- quantile(iv_imputed$chloride_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$chloride_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$chloride_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$chloride_max<low,]$chloride_max <- c[1]
+iv_imputed[iv_imputed$chloride_max>up,]$chloride_max <- c[2]
+rm(q,iqr,up,low,c)
+#chloride_min
+q <- quantile(iv_imputed$chloride_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$chloride_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$chloride_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$chloride_min<low,]$chloride_min <- c[1]
+iv_imputed[iv_imputed$chloride_min>up,]$chloride_min <- c[2]
+rm(q,iqr,up,low,c)
+#aniongap_max
+q <- quantile(iv_imputed$aniongap_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$aniongap_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$aniongap_max,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$aniongap_max<low,]$aniongap_max <- c[1]
+iv_imputed[iv_imputed$aniongap_max>up,]$aniongap_max <- c[2]
+rm(q,iqr,up,low,c)
+#aniongap_min
+q <- quantile(iv_imputed$aniongap_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$aniongap_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$aniongap_min,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$aniongap_min<low,]$aniongap_min <- c[1]
+iv_imputed[iv_imputed$aniongap_min>up,]$aniongap_min <- c[2]
+rm(q,iqr,up,low,c)
+#urineoutput
+q <- quantile(iv_imputed$urineoutput,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iv_imputed$urineoutput)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iv_imputed$urineoutput,probs = c(.05,.95),na.rm = F)
+iv_imputed[iv_imputed$urineoutput<low,]$urineoutput <- c[1]
+iv_imputed[iv_imputed$urineoutput>up,]$urineoutput <- c[2]
+rm(q,iqr,up,low,c)
+
+library(glmnet)
+x.factors <- model.matrix(~ data$gender+data$htn+data$dm+data$ami+data$chf+data$lung+data$liver+data$vaso+
+                            data$mv)[,-1]
+x <- as.matrix(data.frame(x.factors,data[,c(4,6,15:48)]))
+y <- data$progression
+fit <- glmnet(x,y,family = "binomial",alpha = 1,nlambda = 100)
+plot(fit,xvar = 'lambda',label = TRUE)
+fit_cv <- cv.glmnet(x,y,type.measure = 'deviance',alpha = 1,family = 'binomial')
+plot(fit_cv)
+print(fit_cv)
+coef(fit_cv,s = fit_cv$lambda.1se)
+
+library(caret)
+library(doParallel)
+cl <- makePSOCKcluster(8)
+registerDoParallel(cl)
+features <- data[,4:48]
+label <- data$progression
+rfe_sizes <- c(1:20,30,40)
+rfecontrol<-rfeControl(functions=rfFuncs, method="cv", number=10)
+results<-rfe(features,label,sizes=rfe_sizes,rfeControl=rfecontrol)
+print(results)
+print(results$optVariables)
+plot(results, type=c("g", "o"))
+
+vars <- c('progression','weight','liver','mv','sbp_min','hemoglobin_max','glucose_max',
+          'bun_max','creatinine_max','chloride_max','chloride_min','aniongap_max','urineoutput')
+data_iv <- data[,vars]
+data_iv$progression <- factor(data_iv$progression, levels = c(1,0), labels = c('yes','no'))
+library(tidymodels)
+library(discrim)
+library(klaR)
+library(dplyr)
+library(ggplot2)
+library(patchwork)
+library(yardstick)
+library(probably)
+library(themis)
+library(ggsci)
+library(pROC)
+data_iv <- data_iv %>%
+  mutate(progression = as.factor(progression)) %>%
+  drop_na()
+table(data_iv$progression)
+set.seed()
+cv_folds <- vfold_cv(data_iv, v = 10, strata = progression)
+base_recipe <- recipe(progression ~ ., data = data_iv) %>%
+  step_normalize(all_numeric_predictors()) %>%
+  step_dummy(all_nominal_predictors()) %>%
+  step_zv(all_predictors()) %>%
+  step_smote(progression, over_ratio = 0.8)
+models <- list(
+  logistic = logistic_reg(penalty = 0.01, mixture = 0.5) %>%
+    set_engine("glm") %>% 
+    set_mode("classification"),
+  random_forest = rand_forest(
+    trees = 500,
+    mtry = floor(sqrt(ncol(data_iv) - 1)),
+    min_n = 5
+  ) %>% 
+    set_engine("ranger", probability = TRUE) %>% 
+    set_mode("classification"),
+  decision_tree = decision_tree(
+    cost_complexity = 0.001,
+    tree_depth = 10,
+    min_n = 5
+  ) %>% 
+    set_engine("rpart") %>% 
+    set_mode("classification"),
+  svm = svm_rbf(
+    cost = 0.5,
+    rbf_sigma = 0.05
+  ) %>% 
+    set_engine("kernlab", prob.model = TRUE) %>% 
+    set_mode("classification"),
+  knn = nearest_neighbor(
+    neighbors = 5,
+    weight_func = "triangular"
+  ) %>% 
+    set_engine("kknn") %>% 
+    set_mode("classification"),
+  naive_bayes = naive_Bayes(
+    smoothness = 0.5,
+    Laplace = 0.5
+  ) %>% 
+    set_engine("klaR") %>%
+    set_mode("classification")
+)
+evaluate_model_simple <- function(model_spec, model_name) {
+  tryCatch({
+    wf <- workflow() %>%
+      add_recipe(base_recipe) %>%
+      add_model(model_spec)
+    cv_results <- fit_resamples(
+      wf,
+      resamples = cv_folds,
+      metrics = metric_set(roc_auc, accuracy, sens, spec, ppv, npv, f_meas),
+      control = control_resamples(save_pred = TRUE, event_level = "second")
+    )
+    predictions <- collect_predictions(cv_results)
+    threshold_df <- threshold_perf(
+      predictions, 
+      truth = progression, 
+      estimate = .pred_yes, 
+      thresholds = seq(0.1, 0.9, by = 0.05)
+    )
+    f1_scores <- threshold_df %>%
+      filter(.metric == "f_meas")
+    if (nrow(f1_scores) > 0) {
+      best_threshold <- f1_scores %>%
+        arrange(desc(.estimate)) %>%
+        slice(1) %>%
+        pull(.threshold)
+    } else {
+      best_threshold <- 0.5
+    }
+    predictions_adj <- predictions %>%
+      mutate(
+        .pred_class_adj = factor(
+          ifelse(.pred_yes >= best_threshold, "yes", "no"),
+          levels = c("yes", "no")
+        )
+      )
+    metrics_adj <- metric_set(accuracy, sens, spec, ppv, npv, f_meas)(
+      predictions_adj,
+      truth = progression,
+      estimate = .pred_class_adj,
+      event_level = "second"
+    )
+    roc_auc_val <- collect_metrics(cv_results) %>%
+      filter(.metric == "roc_auc") %>%
+      pull(mean)
+    list(
+      name = model_name,
+      predictions = predictions_adj,
+      metrics = metrics_adj,
+      roc_auc = roc_auc_val,
+      cv_results = cv_results,
+      best_threshold = best_threshold,
+      threshold_data = threshold_df
+    )
+  })
+}
+model_results <- list()
+for (i in seq_along(models)) {
+  model_name <- names(models)[i]
+  cat("fitting:", model_name, "\n")
+  result <- evaluate_model_simple(models[[i]], model_name)
+  if (!is.null(result)) {
+    model_results[[model_name]] <- result
+  }
+}
+performance_table <- map_dfr(model_results, function(res) {
+  if (is.null(res$metrics) || nrow(res$metrics) == 0) {
+    return(tibble(
+      Model = res$name,
+      Accuracy = NA,
+      Sensitivity_Recall = NA,
+      Specificity = NA,
+      PPV = NA,
+      NPV = NA,
+      F1 = NA,
+      AUC = ifelse(!is.null(res$roc_auc), res$roc_auc, NA),
+      Best_Threshold = ifelse(!is.null(res$best_threshold), res$best_threshold, NA)
+    ))
+  }
+  metrics_df <- res$metrics
+  tibble(
+    Model = res$name,
+    Accuracy = metrics_df %>% filter(.metric == "accuracy") %>% pull(.estimate) %>% first(),
+    Sensitivity_Recall = metrics_df %>% filter(.metric == "sens") %>% pull(.estimate) %>% first(),
+    Specificity = metrics_df %>% filter(.metric == "spec") %>% pull(.estimate) %>% first(),
+    PPV = metrics_df %>% filter(.metric == "ppv") %>% pull(.estimate) %>% first(),
+    NPV = metrics_df %>% filter(.metric == "npv") %>% pull(.estimate) %>% first(),
+    F1 = metrics_df %>% filter(.metric == "f_meas") %>% pull(.estimate) %>% first(),
+    AUC = res$roc_auc,
+    Best_Threshold = res$best_threshold
+  )
+})
+print(performance_table)
+
+if (length(model_results) > 0) {
+  roc_curves <- map_dfr(model_results, function(res) {
+    if (!is.null(res$predictions) && ".pred_yes" %in% names(res$predictions)) {
+      roc_curve(res$predictions, progression, .pred_yes) %>%
+        mutate(model = res$name)
+    }
+  })
+  
+  if (nrow(roc_curves) > 0) {
+    roc_plot <- ggplot(roc_curves, aes(x = 1 - specificity, y = sensitivity, color = model)) +
+      geom_path(linewidth = 1) +
+      geom_abline(lty = 2, alpha = 0.5) +
+      theme_minimal() +
+      scale_color_nejm() +
+      theme(legend.position = "bottom")
+    
+    print(roc_plot)
+  }
+}
+if (length(model_results) > 0) {
+  auc_list <- map_dfr(model_results, function(res) {
+    if (!is.null(res$predictions) && ".pred_yes" %in% names(res$predictions)) {
+      df <- res$predictions
+      roc_obj <- roc(response = df$progression,
+                     predictor = df$.pred_yes,
+                     levels = c("no", "yes"),
+                     direction = "<")
+      auc_value <- auc(roc_obj)
+      ci_auc <- ci.auc(roc_obj, method = "delong")
+      tibble(
+        model = res$name,
+        AUC = as.numeric(auc_value),
+        CI_low = ci_auc[1],
+        CI_high = ci_auc[3]
+      )
+    }
+  })
+  print(auc_list)
+}
+
+if (length(model_results) > 0) {
+  all_predictions <- list()
+  for (model_name in names(model_results)) {
+    res <- model_results[[model_name]]
+    if (!is.null(res$predictions)) {
+      cat("\n", model_name, "colname:", colnames(res$predictions), "\n")
+      if (".pred_yes" %in% colnames(res$predictions)) {
+        pred_prob <- res$predictions$.pred_yes
+      } else if ("estimate" %in% colnames(res$predictions)) {
+        pred_prob <- res$predictions$estimate
+      } else {
+        prob_cols <- grep("pred|prob|estimate", colnames(res$predictions), value = TRUE, ignore.case = TRUE)
+        if (length(prob_cols) > 0) {
+          pred_prob <- res$predictions[[prob_cols[1]]]
+        } else {
+          next
+        }
+      }
+      pred_df <- data.frame(
+        model = model_name,
+        truth_binary = ifelse(res$predictions$progression == "yes", 1, 0),
+        pred_yes = pred_prob
+      )
+      all_predictions[[model_name]] <- pred_df
+    }
+  }
+  all_pred_df <- do.call(rbind, all_predictions)
+  if (nrow(all_pred_df) > 0) {
+    calibration_data <- all_pred_df %>%
+      group_by(model) %>%
+      mutate(prob_bin = cut(pred_yes, breaks = seq(0, 1, 0.1), include.lowest = TRUE)) %>%
+      group_by(model, prob_bin) %>%
+      summarize(
+        mean_pred = mean(pred_yes, na.rm = TRUE),
+        mean_actual = mean(truth_binary, na.rm = TRUE),
+        n = n(),
+        .groups = "drop"
+      )
+    cal_plot <- ggplot(calibration_data, aes(x = mean_pred, y = mean_actual, color = model)) +
+      geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray50") +
+      geom_smooth(method = "loess", se = FALSE, formula = y ~ x) +
+      theme_minimal() +
+      theme(legend.position = "bottom") +
+      scale_color_nejm() +
+      coord_equal(xlim = c(0, 1), ylim = c(0, 1))
+    print(cal_plot)
+    calibration_stats <- all_pred_df %>%
+      group_by(model) %>%
+      summarize(
+        Brier = mean((truth_binary - pred_yes)^2, na.rm = TRUE),
+        Calibration_intercept = if (n() > 1) coef(lm(truth_binary ~ 1, offset = pred_yes))[1] else NA,
+        Calibration_slope = if (n() > 1) coef(lm(truth_binary ~ pred_yes))[2] else NA,
+        .groups = "drop"
+      )
+    print(calibration_stats)
+  }
+}
+
+library(rmda)
+library(ggplot2)
+library(dplyr)
+library(purrr)
+dca_input <- map(model_results, function(res){
+  tibble(
+    progression = res$predictions$progression,
+    prob = res$predictions$.pred_yes
+  )
+})
+dca_input <- map(dca_input, ~ .x %>% mutate(y = ifelse(progression == "yes", 1, 0)))
+dca_models <- map2(
+  dca_input,
+  names(dca_input),
+  function(df, model_name){
+    dc <- decision_curve(
+      y ~ prob,
+      data = df,
+      thresholds = seq(0.01, 0.99, by = 0.01),
+      bootstraps = 0,
+      study.design = "case-control",
+      population.prevalence = mean(df$y),
+      confidence.intervals = FALSE
+    )
+    dc$model <- model_name
+    dc
+  }
+)
+plot_decision_curve(
+  dca_models,
+  curve.names = names(dca_models),
+  xlab = "Threshold Probability",
+  legend.position = "right",
+  standardize = FALSE
+)
+
+library(kernelshap)
+library(shapviz)
+library(dplyr)
+wf_rf <- workflow() %>%
+  add_recipe(base_recipe) %>%
+  add_model(models$random_forest)
+rf_fit <- fit(wf_rf, data = data_iv)
+rf_model <- extract_fit_parsnip(rf_fit)$fit
+X <- data_iv[,-1]
+xvars <- c('weight','liver','mv','sbp_min','hemoglobin_max','glucose_max',
+           'bun_max','creatinine_max','chloride_max','chloride_min','aniongap_max','urineoutput')
+X_explain <- X[sample(nrow(X), 1000),xvars]
+bg_X <- X[1:100,]
+pred_fun <- function(object, newdata) {
+  probs <- predict(object, new_data = newdata, type = "prob")
+  as.numeric(probs$.pred_yes)
+}
+s <- kernelshap(rf_fit,X = X_explain,bg_X = bg_X,pred_fun = pred_fun)
+s
+shp <- shapviz(s)
+sv_importance(shp,kind = 'bee',max_display = Inf)+theme_bw()
+
+sv_waterfall(shp, row_id = 1)
+sv_waterfall(shp, row_id = 114)
+
+
+iii <- read.csv('iii.csv')
+
+library(DescTools)
+PlotMiss(iii)
+iii <- iii[,-c(6,37,38,51,52)]
+library(VIM)
+set.seed(123)
+iii_imputed <- kNN(iii)[1:ncol(iii)]
+PlotMiss(iii_imputed)
+iii_imputed$progression <- factor(iii_imputed$progression,levels = c(1,0),labels = c('yes','no'))
+iii_imputed$gender <- factor(iii_imputed$gender,levels = c(1,2),labels = c('M','F'))
+iii_imputed$htn <- factor(iii_imputed$htn,levels = c(0,1),labels = c('no','yes'))
+iii_imputed$dm <- factor(iii_imputed$dm,levels = c(0,1),labels = c('no','yes'))
+iii_imputed$ami <- factor(iii_imputed$ami,levels = c(0,1),labels = c('no','yes'))
+iii_imputed$chf <- factor(iii_imputed$chf,levels = c(0,1),labels = c('no','yes'))
+iii_imputed$lung <- factor(iii_imputed$lung,levels = c(0,1),labels = c('no','yes'))
+iii_imputed$liver <- factor(iii_imputed$liver,levels = c(0,1),labels = c('no','yes'))
+iii_imputed$vaso <- factor(iii_imputed$vaso,levels = c(0,1),labels = c('no','yes'))
+iii_imputed$mv <- factor(iii_imputed$mv,levels = c(0,1),labels = c('no','yes'))
+
+fit <- glm(progression ~ chf ,data = iii_imputed,family = 'binomial')
+library(autoReg)
+autoReg(fit)
+#weight
+q <- quantile(iii_imputed$weight,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$weight)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$weight,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$weight<low,]$weight <- c[1]
+iii_imputed[iii_imputed$weight>up,]$weight <- c[2]
+rm(q,iqr,up,low,c)
+#hr_max
+q <- quantile(iii_imputed$hr_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$hr_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$hr_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$hr_max<low,]$hr_max <- c[1]
+iii_imputed[iii_imputed$hr_max>up,]$hr_max <- c[2]
+rm(q,iqr,up,low,c)
+#hr_min
+q <- quantile(iii_imputed$hr_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$hr_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$hr_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$hr_min<low,]$hr_min <- c[1]
+iii_imputed[iii_imputed$hr_min>up,]$hr_min <- c[2]
+rm(q,iqr,up,low,c)
+#sbp_max
+q <- quantile(iii_imputed$sbp_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$sbp_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$sbp_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$sbp_max<low,]$sbp_max <- c[1]
+iii_imputed[iii_imputed$sbp_max>up,]$sbp_max <- c[2]
+rm(q,iqr,up,low,c)
+#sbp_min
+q <- quantile(iii_imputed$sbp_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$sbp_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$sbp_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$sbp_min<low,]$sbp_min <- c[1]
+iii_imputed[iii_imputed$sbp_min>up,]$sbp_min <- c[2]
+rm(q,iqr,up,low,c)
+#dbp_max
+q <- quantile(iii_imputed$dbp_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$dbp_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$dbp_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$dbp_max<low,]$dbp_max <- c[1]
+iii_imputed[iii_imputed$dbp_max>up,]$dbp_max <- c[2]
+rm(q,iqr,up,low,c)
+#dbp_min
+q <- quantile(iii_imputed$dbp_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$dbp_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$dbp_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$dbp_min<low,]$dbp_min <- c[1]
+iii_imputed[iii_imputed$dbp_min>up,]$dbp_min <- c[2]
+rm(q,iqr,up,low,c)
+#mbp_max
+q <- quantile(iii_imputed$mbp_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$mbp_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$mbp_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$mbp_max<low,]$mbp_max <- c[1]
+iii_imputed[iii_imputed$mbp_max>up,]$mbp_max <- c[2]
+rm(q,iqr,up,low,c)
+#mbp_min
+q <- quantile(iii_imputed$mbp_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$mbp_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$mbp_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$mbp_min<low,]$mbp_min <- c[1]
+iii_imputed[iii_imputed$mbp_min>up,]$mbp_min <- c[2]
+rm(q,iqr,up,low,c)
+#rr_max
+q <- quantile(iii_imputed$rr_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$rr_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$rr_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$rr_max<low,]$rr_max <- c[1]
+iii_imputed[iii_imputed$rr_max>up,]$rr_max <- c[2]
+rm(q,iqr,up,low,c)
+#rr_min
+q <- quantile(iii_imputed$rr_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$rr_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$rr_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$rr_min<low,]$rr_min <- c[1]
+iii_imputed[iii_imputed$rr_min>up,]$rr_min <- c[2]
+rm(q,iqr,up,low,c)
+#t_max
+q <- quantile(iii_imputed$t_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$t_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$t_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$t_max<low,]$t_max <- c[1]
+iii_imputed[iii_imputed$t_max>up,]$t_max <- c[2]
+rm(q,iqr,up,low,c)
+#t_min
+q <- quantile(iii_imputed$t_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$t_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$t_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$t_minx<low,]$t_min <- c[1]
+iii_imputed[iii_imputed$t_min>up,]$t_min <- c[2]
+rm(q,iqr,up,low,c)
+#spo2_min
+q <- quantile(iii_imputed$spo2_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$spo2_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$spo2_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$spo2_min<low,]$spo2_min <- c[1]
+iii_imputed[iii_imputed$spo2_min>up,]$spo2_min <- c[2]
+rm(q,iqr,up,low,c)
+#wbc_max
+q <- quantile(iii_imputed$wbc_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$wbc_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$wbc_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$wbc_max<low,]$wbc_max <- c[1]
+iii_imputed[iii_imputed$wbc_max>up,]$wbc_max <- c[2]
+rm(q,iqr,up,low,c)
+#wbc_min
+q <- quantile(iii_imputed$wbc_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$wbc_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$wbc_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$wbc_min<low,]$wbc_min <- c[1]
+iii_imputed[iii_imputed$wbc_min>up,]$wbc_min <- c[2]
+rm(q,iqr,up,low,c)
+#plt_max
+q <- quantile(iii_imputed$plt_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$plt_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$plt_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$plt_max<low,]$plt_max <- c[1]
+iii_imputed[iii_imputed$plt_max>up,]$plt_max <- c[2]
+rm(q,iqr,up,low,c)
+#plt_min
+q <- quantile(iii_imputed$plt_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$plt_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$plt_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$plt_min<low,]$plt_min <- c[1]
+iii_imputed[iii_imputed$plt_min>up,]$plt_min <- c[2]
+rm(q,iqr,up,low,c)
+#hemoglobin_max
+q <- quantile(iii_imputed$hemoglobin_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$hemoglobin_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$hemoglobin_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$hemoglobin_max<low,]$hemoglobin_max <- c[1]
+iii_imputed[iii_imputed$hemoglobin_max>up,]$hemoglobin_max <- c[2]
+rm(q,iqr,up,low,c)
+#hemoglobin_min
+q <- quantile(iii_imputed$hemoglobin_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$hemoglobin_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$hemoglobin_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$hemoglobin_min<low,]$hemoglobin_min <- c[1]
+iii_imputed[iii_imputed$hemoglobin_min>up,]$hemoglobin_min <- c[2]
+rm(q,iqr,up,low,c)
+#glucose_max
+q <- quantile(iii_imputed$glucose_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$glucose_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$glucose_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$glucose_max<low,]$glucose_max <- c[1]
+iii_imputed[iii_imputed$glucose_max>up,]$glucose_max <- c[2]
+rm(q,iqr,up,low,c)
+#glucose_min
+q <- quantile(iii_imputed$glucose_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$glucose_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$glucose_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$glucose_min<low,]$glucose_min <- c[1]
+iii_imputed[iii_imputed$glucose_min>up,]$glucose_min <- c[2]
+rm(q,iqr,up,low,c)
+#bun_max
+q <- quantile(iii_imputed$bun_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$bun_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$bun_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$bun_max<low,]$bun_max <- c[1]
+iii_imputed[iii_imputed$bun_max>up,]$bun_max <- c[2]
+rm(q,iqr,up,low,c)
+#bun_min
+q <- quantile(iii_imputed$bun_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$bun_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$bun_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$bun_min<low,]$bun_min <- c[1]
+iii_imputed[iii_imputed$bun_min>up,]$bun_min <- c[2]
+rm(q,iqr,up,low,c)
+#creatinine_max
+q <- quantile(iii_imputed$creatinine_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$creatinine_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$creatinine_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$creatinine_max<low,]$creatinine_max <- c[1]
+iii_imputed[iii_imputed$creatinine_max>up,]$creatinine_max <- c[2]
+rm(q,iqr,up,low,c)
+#creatinine_min
+q <- quantile(iii_imputed$creatinine_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$creatinine_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$creatinine_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$creatinine_min<low,]$creatinine_min <- c[1]
+iii_imputed[iii_imputed$creatinine_min>up,]$creatinine_min <- c[2]
+rm(q,iqr,up,low,c)
+#sodium_max
+q <- quantile(iii_imputed$sodium_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$sodium_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$sodium_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$sodium_max<low,]$sodium_max <- c[1]
+iii_imputed[iii_imputed$sodium_max>up,]$sodium_max <- c[2]
+rm(q,iqr,up,low,c)
+#sodium_min
+q <- quantile(iii_imputed$sodium_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$sodium_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$sodium_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$sodium_min<low,]$sodium_min <- c[1]
+iii_imputed[iii_imputed$sodium_min>up,]$sodium_min <- c[2]
+rm(q,iqr,up,low,c)
+#potassium_max
+q <- quantile(iii_imputed$potassium_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$potassium_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$potassium_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$potassium_max<low,]$potassium_max <- c[1]
+iii_imputed[iii_imputed$potassium_max>up,]$potassium_max <- c[2]
+rm(q,iqr,up,low,c)
+#potassium_min
+q <- quantile(iii_imputed$potassium_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$potassium_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$potassium_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$potassium_min<low,]$potassium_min <- c[1]
+iii_imputed[iii_imputed$potassium_min>up,]$potassium_min <- c[2]
+rm(q,iqr,up,low,c)
+#chloride_max
+q <- quantile(iii_imputed$chloride_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$chloride_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$chloride_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$chloride_max<low,]$chloride_max <- c[1]
+iii_imputed[iii_imputed$chloride_max>up,]$chloride_max <- c[2]
+rm(q,iqr,up,low,c)
+#chloride_min
+q <- quantile(iii_imputed$chloride_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$chloride_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$chloride_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$chloride_min<low,]$chloride_min <- c[1]
+iii_imputed[iii_imputed$chloride_min>up,]$chloride_min <- c[2]
+rm(q,iqr,up,low,c)
+#aniongap_max
+q <- quantile(iii_imputed$aniongap_max,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$aniongap_max)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$aniongap_max,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$aniongap_max<low,]$aniongap_max <- c[1]
+iii_imputed[iii_imputed$aniongap_max>up,]$aniongap_max <- c[2]
+rm(q,iqr,up,low,c)
+#aniongap_min
+q <- quantile(iii_imputed$aniongap_min,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$aniongap_min)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$aniongap_min,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$aniongap_min<low,]$aniongap_min <- c[1]
+iii_imputed[iii_imputed$aniongap_min>up,]$aniongap_min <- c[2]
+rm(q,iqr,up,low,c)
+#urineoutput
+q <- quantile(iii_imputed$urineoutput,probs = c(.25,.75),na.rm = F)
+iqr <- IQR(iii_imputed$urineoutput)
+up <- q[2]+1.5*iqr
+low <- q[1]-1.5*iqr
+c <- quantile(iii_imputed$urineoutput,probs = c(.05,.95),na.rm = F)
+iii_imputed[iii_imputed$urineoutput<low,]$urineoutput <- c[1]
+iii_imputed[iii_imputed$urineoutput>up,]$urineoutput <- c[2]
+rm(q,iqr,up,low,c)
+vars <- c('progression','weight','liver','mv','sbp_min','hemoglobin_max','glucose_max',
+          'bun_max','creatinine_max','chloride_max','chloride_min','aniongap_max','urineoutput')
+data_iii <- data_iii[, vars]
+library(tidymodels)
+library(dplyr)
+library(ggplot2)
+library(pROC)
+library(rmda)
+library(ggsci)
+library(yardstick)
+library(patchwork)
+evaluate_on_test_set <- function(model_spec, model_name, training_data = data_iv) {
+  tryCatch({
+    final_wf <- workflow() %>%
+      add_recipe(base_recipe) %>%
+      add_model(model_spec)
+    final_fit <- fit(final_wf, data = training_data)
+    test_predictions <- predict(final_fit, new_data = data_iii, type = "prob") %>%
+      bind_cols(
+        predict(final_fit, new_data = data_iii, type = "class"),
+        truth = data_iii$progression
+      )
+    test_predictions <- test_predictions %>%
+      rename(
+        .pred_class = .pred_class,
+        .pred_yes = .pred_yes,
+        progression = truth
+      )
+    if (!is.null(model_results[[model_name]]$best_threshold)) {
+      best_threshold <- model_results[[model_name]]$best_threshold
+    } else {
+      best_threshold <- 0.5
+    }
+    test_predictions_adj <- test_predictions %>%
+      mutate(
+        .pred_class_adj = factor(
+          ifelse(.pred_yes >= best_threshold, "yes", "no"),
+          levels = c("yes", "no")
+        )
+      )
+    metrics_adj <- metric_set(accuracy, sens, spec, ppv, npv, f_meas)(
+      test_predictions_adj,
+      truth = progression,
+      estimate = .pred_class_adj,
+      event_level = "second"
+    )
+    roc_auc_val <- roc_auc(test_predictions, truth = progression, .pred_yes, event_level = "first") %>%
+      pull(.estimate)
+    list(
+      name = model_name,
+      predictions = test_predictions_adj,
+      metrics = metrics_adj,
+      roc_auc = roc_auc_val,
+      best_threshold = best_threshold,
+      final_fit = final_fit
+    )
+  }, error = function(e) {
+    cat("在测试集上评估", model_name, "时出错:", e$message, "\n")
+    return(NULL)
+  })
+}
+test_results <- list()
+for (i in seq_along(models)) {
+  model_name <- names(models)[i]
+  result <- evaluate_on_test_set(models[[i]], model_name)
+  if (!is.null(result)) {
+    test_results[[model_name]] <- result
+  }
+}
+test_performance_table <- map_dfr(test_results, function(res) {
+  if (is.null(res$metrics) || nrow(res$metrics) == 0) {
+    return(tibble(
+      Model = res$name,
+      Accuracy = NA,
+      Sensitivity_Recall = NA,
+      Specificity = NA,
+      PPV = NA,
+      NPV = NA,
+      F1 = NA,
+      AUC = ifelse(!is.null(res$roc_auc), res$roc_auc, NA),
+      Best_Threshold = ifelse(!is.null(res$best_threshold), res$best_threshold, NA)
+    ))
+  }
+  metrics_df <- res$metrics
+  tibble(
+    Model = res$name,
+    Accuracy = metrics_df %>% filter(.metric == "accuracy") %>% pull(.estimate) %>% first(),
+    Sensitivity_Recall = metrics_df %>% filter(.metric == "sens") %>% pull(.estimate) %>% first(),
+    Specificity = metrics_df %>% filter(.metric == "spec") %>% pull(.estimate) %>% first(),
+    PPV = metrics_df %>% filter(.metric == "ppv") %>% pull(.estimate) %>% first(),
+    NPV = metrics_df %>% filter(.metric == "npv") %>% pull(.estimate) %>% first(),
+    F1 = metrics_df %>% filter(.metric == "f_meas") %>% pull(.estimate) %>% first(),
+    AUC = res$roc_auc,
+    Best_Threshold = res$best_threshold
+  )
+})
+print(test_performance_table)
+
+if (length(test_results) > 0) {
+  roc_curves_test <- map_dfr(test_results, function(res) {
+    if (!is.null(res$predictions) && ".pred_yes" %in% names(res$predictions)) {
+      roc_curve(res$predictions, progression, .pred_yes) %>%
+        mutate(model = res$name, dataset = "Test")
+    }
+  })
+  roc_plot_test <- ggplot(roc_curves_test, aes(x = 1 - specificity, y = sensitivity, color = model)) +
+    geom_path(linewidth = 1) +
+    geom_abline(lty = 2, alpha = 0.5) +
+    theme_minimal() +
+    scale_color_nejm() +
+    theme(legend.position = "bottom")
+  print(roc_plot_test)
+}
+if (length(test_results) > 0) {
+  auc_list <- map_dfr(test_results, function(res) {
+    if (!is.null(res$predictions) && ".pred_yes" %in% names(res$predictions)) {
+      df <- res$predictions
+      roc_obj <- roc(response = df$progression,
+                     predictor = df$.pred_yes,
+                     levels = c("no", "yes"),
+                     direction = "<")
+      auc_value <- auc(roc_obj)
+      ci_auc <- ci.auc(roc_obj, method = "delong")
+      tibble(
+        model = res$name,
+        AUC = as.numeric(auc_value),
+        CI_low = ci_auc[1],
+        CI_high = ci_auc[3]
+      )
+    }
+  })
+  print(auc_list)
+}
+
+if (length(test_results) > 0) {
+  all_test_predictions <- list()
+  for (model_name in names(test_results)) {
+    res <- test_results[[model_name]]
+    if (!is.null(res$predictions)) {
+      pred_df <- data.frame(
+        model = res$name,
+        truth_binary = ifelse(res$predictions$progression == "yes", 1, 0),
+        pred_yes = res$predictions$.pred_yes
+      )
+      all_test_predictions[[model_name]] <- pred_df
+    }
+  }
+  all_test_pred_df <- do.call(rbind, all_test_predictions)
+  if (nrow(all_test_pred_df) > 0) {
+    calibration_test_data <- all_test_pred_df %>%
+      group_by(model) %>%
+      mutate(prob_bin = cut(pred_yes, breaks = seq(0, 1, 0.1), include.lowest = TRUE)) %>%
+      group_by(model, prob_bin) %>%
+      summarize(
+        mean_pred = mean(pred_yes, na.rm = TRUE),
+        mean_actual = mean(truth_binary, na.rm = TRUE),
+        n = n(),
+        .groups = "drop"
+      ) %>%
+      mutate(dataset = "Test")
+    cal_plot_test <- ggplot(calibration_test_data, aes(x = mean_pred, y = mean_actual, color = model)) +
+      geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray50") +
+      geom_smooth(method = "loess", se = FALSE, formula = y ~ x) +
+      theme_minimal() +
+      theme(legend.position = "bottom") +
+      scale_color_nejm() +
+      coord_equal(xlim = c(0, 1), ylim = c(0, 1))
+    print(cal_plot_test)
+    calibration_test_stats <- all_test_pred_df %>%
+      group_by(model) %>%
+      summarize(
+        Brier = mean((truth_binary - pred_yes)^2, na.rm = TRUE),
+        Calibration_intercept = if (n() > 1) coef(lm(truth_binary ~ 1, offset = pred_yes))[1] else NA,
+        Calibration_slope = if (n() > 1) coef(lm(truth_binary ~ pred_yes))[2] else NA,
+        .groups = "drop"
+      )
+    print(calibration_test_stats)
+  }
+}
+
+library(rmda)
+library(ggplot2)
+library(dplyr)
+library(purrr)
+dca_input <- map(test_results, function(res){
+  tibble(
+    progression = res$predictions$progression,
+    prob = res$predictions$.pred_yes
+  )
+})
+dca_input <- map(dca_input, ~ .x %>% mutate(y = ifelse(progression == "yes", 1, 0)))
+dca_models <- map2(
+  dca_input,
+  names(dca_input),
+  function(df, model_name){
+    
+    dc <- decision_curve(
+      y ~ prob,
+      data = df,
+      thresholds = seq(0.01, 0.99, by = 0.01),
+      bootstraps = 0,
+      study.design = "case-control",
+      population.prevalence = mean(df$y),
+      confidence.intervals = FALSE
+    )
+    dc$model <- model_name
+    dc
+  }
+)
+plot_decision_curve(
+  dca_models,
+  curve.names = names(dca_models),
+  xlab = "Threshold Probability",
+  legend.position = "right",
+  standardize = FALSE
+)
+
+library(shiny)
+library(tidyverse)
+library(tidymodels)
+library(bslib)
+library(shinyWidgets)
+base_recipe <- recipe(progression ~ ., data = data_iv) %>%
+  step_normalize(all_numeric_predictors()) %>%
+  step_dummy(all_nominal_predictors()) %>%
+  step_zv(all_predictors()) %>%
+  step_smote(progression, over_ratio = 0.8)
+prep_recipe <- prep(base_recipe)
+rf_spec <- rand_forest(
+  trees = 500,
+  mtry = floor(sqrt(ncol(data_iv)-1)),
+  min_n = 5
+) %>%
+  set_engine("ranger", probability = TRUE) %>%
+  set_mode("classification")
+rf_wf <- workflow() %>%
+  add_recipe(base_recipe) %>%
+  add_model(rf_spec)
+set.seed()
+rf_model <- fit(rf_wf, data = data_iv)
+ui <- fluidPage(
+  theme = bs_theme(bootswatch="flatly", primary="#0057B8"),
+  sidebarLayout(
+    sidebarPanel(
+      width = 4,
+      h4("A calculator for predicting the progression of sepsis-associated AKI"),
+      hr(),
+      numericInput("weight","Weight (kg)",70,30,200),
+      pickerInput("liver","Liver disease",choices=c("yes","no"),selected="no"),
+      pickerInput("mv","Mechanical ventilation",choices=c("yes","no"),selected="no"),
+      numericInput("sbp_min","Min SBP at 24h (mmHg)",110,50,200),
+      numericInput("hemoglobin_max","Max Hb at 24h (g/dL)",12.5,5.0,20.0),
+      numericInput("glucose_max","Max glucose at 24h (mg/dL)",80,1,800),
+      numericInput("bun_max","Max BUN at 24h (mg/dL)",9,1,100),
+      numericInput("creatinine_max","Max creatinine at 24h (mg/dL)",1,0.1,15),
+      numericInput("chloride_max","Max chloride at 24h (mmol/L)",105,80,140),
+      numericInput("chloride_min","Min chloride at 24h (mmol/L)",100,80,140),
+      numericInput("aniongap_max","Max AG at 24h (mmol/L)",14,3,40),
+      numericInput("urineoutput","Urine output at 24h (mL)",1500,0,10000),
+      actionButton("calc","Predict",class="btn btn-primary btn-lg")
+    ),
+    mainPanel(
+      width = 8,
+      h3("Risk of AKI progression (%)"),
+      hr(),
+      uiOutput("result_card")
+    )
+  )
+)
+server <- function(input, output, session) {
+  observeEvent(input$calc, {
+    new_data <- tibble(
+      weight = input$weight,
+      liver = factor(input$liver, levels = levels(data_iv$liver)),
+      mv = factor(input$mv, levels = levels(data_iv$mv)),
+      sbp_min = input$sbp_min,
+      hemoglobin_max = input$hemoglobin_max,
+      glucose_max = input$glucose_max,
+      bun_max = input$bun_max,
+      creatinine_max = input$creatinine_max,
+      chloride_max = input$chloride_max,
+      chloride_min = input$chloride_min,
+      aniongap_max = input$aniongap_max,
+      urineoutput = input$urineoutput
+    )
+    pred_prob <- tryCatch({
+      pr <- predict(rf_model, new_data = new_data, type = "prob")
+      as.numeric(pr$.pred_yes[1])
+    }, error = function(e) {
+      message("error in prediction: ", conditionMessage(e))
+      NA_real_
+    })
+    output$result_card <- renderUI({
+      if (is.na(pred_prob)) {
+        div(
+          style = "padding:20px; border-radius:15px; background:#FFF3CD; box-shadow:0 4px 12px rgba(0,0,0,0.05);",
+          h4("Error"),
+          p("Contact us please.")
+        )
+      } else {
+        div(
+          style = "padding:20px; border-radius:15px; background:#F0F8FF; box-shadow:0 4px 12px rgba(0,0,0,0.1);",
+          h4("The percentage of AKI progression"),
+          tags$span(style = "font-size:38px;color:#D9534F;font-weight:bold;",
+                    sprintf("%.2f%%", pred_prob * 100)),
+          hr(),
+          p("Only for reference, please make clinical decision after comprehensive consideration.")
+        )
+      }
+    })
+  })
+}
+shinyApp(ui, server)

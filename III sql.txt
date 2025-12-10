@@ -1,0 +1,285 @@
+drop table if exists firsticu;
+create table firsticu AS
+SELECT subject_id,hadm_id,icustay_id,intime,outtime,
+			 CAST(public.datetime_diff(dod, intime, 'DAY')AS decimal(10,2)) AS time_hos,
+			 CAST(public.datetime_diff(dischtime, intime, 'DAY')AS decimal(10,2)) AS time_los
+FROM public.icustay_detail
+WHERE first_icu_stay = 't'
+drop table if exists sep;
+create table sep AS
+WITH t1 AS(
+SELECT sus.icustay_id,sus.suspected_infection_time,
+       icu.intime
+FROM public.suspicion_of_infection sus
+LEFT JOIN public.icustay_detail icu
+ON sus.icustay_id = icu.icustay_id
+WHERE sus.suspected_infection_time is not NULL 
+AND sus.suspected_infection_time BETWEEN icu.intime AND icu.intime + INTERVAL '24 HOUR'
+),t2 AS(
+SELECT icustay_id
+FROM t1
+GROUP BY icustay_id
+),t3 AS(
+SELECT icustay_id,sofa
+FROM public.sofa
+WHERE sofa >= 2
+),t4 AS(
+SELECT t2.*
+FROM t2
+WHERE icustay_id in (SELECT icustay_id FROM t3)
+)
+SELECT *
+FROM firsticu
+WHERE icustay_id in (SELECT icustay_id FROM t4)
+drop table if exists aki;
+create table aki AS
+WITH t1 AS(
+SELECT icustay_id,
+       charttime,
+       aki_stage_smoothed,
+       ROW_NUMBER() OVER (PARTITION BY icustay_id ORDER BY charttime) AS rn
+FROM public.kdigo_stages
+WHERE aki_stage_smoothed IN (1, 2)
+),t2 AS(
+SELECT t1.icustay_id,charttime,aki_stage_smoothed 
+FROM t1 
+WHERE rn = 1 
+)
+SELECT t2.*,
+       sep.subject_id,hadm_id,intime,outtime,time_hos,time_los
+FROM t2
+INNER JOIN sep
+ON t2.icustay_id = sep.icustay_id
+WHERE t2.charttime BETWEEN sep.intime AND sep.intime + INTERVAL '48 HOUR'
+drop table if exists progression;
+create table progression AS
+WITH first_aki_events AS (
+  SELECT 
+    icustay_id,
+    charttime,
+    aki_stage_smoothed,
+    ROW_NUMBER() OVER (PARTITION BY icustay_id ORDER BY charttime) AS rn
+  FROM public.kdigo_stages
+  WHERE aki_stage_smoothed IN (1, 2)
+),
+progression_events AS (
+  SELECT 
+    f.icustay_id,
+    f.charttime AS initial_time,
+    f.aki_stage_smoothed AS initial_stage,
+    t.charttime AS progression_time,
+    t.aki_stage_smoothed AS progression_stage
+  FROM first_aki_events f
+  JOIN public.kdigo_stages t 
+    ON f.icustay_id = t.icustay_id
+    AND t.charttime BETWEEN f.charttime AND f.charttime + INTERVAL '168 HOUR'
+    AND (
+      (f.aki_stage_smoothed = 1 AND t.aki_stage_smoothed = 3) OR  
+      (f.aki_stage_smoothed = 2 AND t.aki_stage_smoothed = 3)      
+    )
+  WHERE f.rn = 1 
+)
+SELECT DISTINCT 
+  icustay_id,
+  initial_time,
+  initial_stage,
+  MIN(progression_time) AS first_progression_time,
+  MIN(progression_stage) AS first_progression_stage
+FROM progression_events
+GROUP BY icustay_id, initial_time, initial_stage
+drop table if exists aki_final;
+create table aki_final AS
+WITH t1 AS(
+SELECT *
+FROM public.diagnoses_icd
+WHERE icd9_code in ('40300','40301','40310','40311','40390','40391','40400','40401','40402','40403','40410','40411','40412','40413','40490','40491','40492','40493','5851','5852','5853','5854','5855','5859')
+),t2 AS(
+SELECT icustay_id
+FROM public.rrt
+WHERE rrt = 1
+),t3 AS(
+SELECT aki.*,
+       CASE WHEN aki.icustay_id in (SELECT icustay_id FROM progression) THEN 1 ELSE 0 END AS progression,
+			 CASE WHEN aki.hadm_id in (SELECT hadm_id FROM t1) THEN 1 ELSE 0 END AS ckd,
+			 CASE WHEN aki.icustay_id in (SELECT icustay_id FROM t2) THEN 1 ELSE 0 END AS rrt
+FROM aki
+),t4 AS(
+SELECT t3.subject_id,hadm_id,icustay_id,aki_stage_smoothed,intime,outtime,progression,time_hos,time_los
+FROM t3
+WHERE ckd = 0 AND rrt = 0
+)
+SELECT t4.*
+FROM t4
+WHERE time_los >= 2
+drop table if exists demo;
+create table demo AS
+WITH t1 AS(
+SELECT aki_final.*,
+       ic.admission_age AS age,
+       CASE WHEN ic.gender = 'M' THEN 1 ELSE 2 END AS gender,
+			 he.height_max AS height,
+			 weight.weight
+FROM aki_final
+LEFT JOIN public.icustay_detail ic ON aki_final.subject_id = ic.subject_id AND aki_final.hadm_id = ic.hadm_id AND aki_final.icustay_id = ic.icustay_id
+LEFT JOIN public.heightweight he ON aki_final.icustay_id = he.icustay_id
+LEFT JOIN public.weight_first_day weight ON aki_final.icustay_id = weight.icustay_id
+)
+SELECT t1.*
+FROM t1
+WHERE age >= 18;
+drop table if exists com;
+create table com AS
+WITH htn AS(
+SELECT hadm_id
+FROM public.elixhauser_quan
+WHERE hypertension = 1
+),dm AS(
+SELECT hadm_id
+FROM public.elixhauser_quan
+WHERE diabetes_complicated = 1 OR diabetes_uncomplicated = 1
+),ami AS(
+SELECT hadm_id
+FROM public.diagnoses_icd
+WHERE icd9_code in ('41000','41001','41002','41010','41011','41012','41020','41021','41022','41030','41031','41032','41040','41041','41042','41050','41051','41052','41080','41081','41082','41090','41091','41092','412')
+),chf AS(
+SELECT hadm_id
+FROM public.elixhauser_quan
+WHERE congestive_heart_failure = 1
+),lung AS(
+SELECT hadm_id
+FROM public.elixhauser_quan
+WHERE chronic_pulmonary = 1
+),liver AS(
+SELECT hadm_id
+FROM public.elixhauser_quan
+WHERE liver_disease = 1
+)
+SELECT demo.*,
+       CASE WHEN demo.hadm_id in (SELECT hadm_id FROM htn) THEN 1 ELSE 0 END AS htn,
+			 CASE WHEN demo.hadm_id in (SELECT hadm_id FROM dm) THEN 1 ELSE 0 END AS dm,
+       CASE WHEN demo.hadm_id in (SELECT hadm_id FROM ami) THEN 1 ELSE 0 END AS ami,
+			 CASE WHEN demo.hadm_id in (SELECT hadm_id FROM chf) THEN 1 ELSE 0 END AS chf,
+			 CASE WHEN demo.hadm_id in (SELECT hadm_id FROM lung) THEN 1 ELSE 0 END AS lung,
+			 CASE WHEN demo.hadm_id in (SELECT hadm_id FROM liver) THEN 1 ELSE 0 END AS liver
+FROM demo
+;
+drop table if exists med;
+create table med AS
+WITH t1 AS(
+SELECT dobutamine_dose.icustay_id,starttime,
+       icu.intime
+FROM public.dobutamine_dose 
+LEFT JOIN public.icustays icu
+ON dobutamine_dose.icustay_id = icu.icustay_id
+WHERE dobutamine_dose.starttime BETWEEN icu.intime AND icu.intime + INTERVAL '24 HOUR'
+),t2 AS(
+SELECT dopamine_dose.icustay_id,starttime,
+       icu.intime
+FROM public.dopamine_dose 
+LEFT JOIN public.icustays icu
+ON dopamine_dose.icustay_id = icu.icustay_id
+WHERE dopamine_dose.starttime BETWEEN icu.intime AND icu.intime + INTERVAL '24 HOUR'
+),t3 AS(
+SELECT epinephrine_dose.icustay_id,starttime,
+       icu.intime
+FROM public.epinephrine_dose
+LEFT JOIN public.icustays icu
+ON epinephrine_dose.icustay_id = icu.icustay_id
+WHERE epinephrine_dose.starttime BETWEEN icu.intime AND icu.intime + INTERVAL '24 HOUR'
+),t4 AS(
+SELECT norepinephrine_dose.icustay_id,starttime,
+       icu.intime
+FROM public.norepinephrine_dose
+LEFT JOIN public.icustays icu
+ON norepinephrine_dose.icustay_id = icu.icustay_id
+WHERE norepinephrine_dose.starttime BETWEEN icu.intime AND icu.intime + INTERVAL '24 HOUR'
+),t5 AS(
+SELECT milrinone_durations.icustay_id,starttime,
+       icu.intime
+FROM public.milrinone_durations
+LEFT JOIN public.icustays icu
+ON milrinone_durations.icustay_id = icu.icustay_id
+WHERE milrinone_durations.starttime BETWEEN icu.intime AND icu.intime + INTERVAL '24 HOUR'
+),t6 AS(
+SELECT vasopressin_dose.icustay_id,starttime,
+       icu.intime
+FROM public.vasopressin_dose
+LEFT JOIN public.icustays icu
+ON vasopressin_dose.icustay_id = icu.icustay_id
+WHERE vasopressin_dose.starttime BETWEEN icu.intime AND icu.intime + INTERVAL '24 HOUR'
+),t7 AS(
+SELECT DISTINCT icustay_id 
+FROM public.suspicion_of_infection
+WHERE antibiotic_name is not null
+),t8 AS(
+SELECT icustay_id
+FROM public.ventilation_first_day
+WHERE vent = 1
+)
+SELECT com.*,
+       CASE WHEN com.icustay_id in (SELECT icustay_id FROM t1) THEN 1 
+			      WHEN com.icustay_id in (SELECT icustay_id FROM t2) THEN 1 
+						WHEN com.icustay_id in (SELECT icustay_id FROM t3) THEN 1 
+						WHEN com.icustay_id in (SELECT icustay_id FROM t4) THEN 1 
+						WHEN com.icustay_id in (SELECT icustay_id FROM t5) THEN 1 
+						WHEN com.icustay_id in (SELECT icustay_id FROM t6) THEN 1 
+			      ELSE 0 END AS vaso,
+			 CASE WHEN com.icustay_id in (SELECT icustay_id FROM t7) THEN 1 ELSE 0 END AS antibiotic,
+       CASE WHEN com.icustay_id in (SELECT icustay_id FROM t8) THEN 1 ELSE 0 END AS mv
+FROM com
+;
+drop table if exists vital;
+create table vital AS
+SELECT med.*,
+			 vi.heartrate_max AS hr_max,
+			 vi.heartrate_min AS hr_min,
+			 vi.sysbp_max AS sbp_max,
+			 vi.sysbp_min AS sbp_min,
+			 vi.diasbp_max AS dbp_max,
+			 vi.diasbp_min AS dbp_min,
+			 vi.meanbp_max AS mbp_max,
+			 vi.meanbp_min AS mbp_min,
+			 vi.resprate_max AS rr_max,
+			 vi.resprate_min AS rr_min,
+			 vi.tempc_max AS t_max,
+			 vi.tempc_min AS t_min,
+			 vi.spo2_min
+FROM med
+LEFT JOIN public.vitals_first_day vi
+ON med.icustay_id = vi.icustay_id
+;
+drop table if exists lab;
+create table lab AS
+SELECT vital.*,
+       lab.wbc_max,
+			 lab.wbc_min,
+			 lab.platelet_max AS plt_max,
+			 lab.platelet_min AS plt_min,
+			 lab.hemoglobin_max,
+			 lab.hemoglobin_min,
+			 lab.glucose_max,
+			 lab.glucose_min,
+			 lab.albumin_max,
+			 lab.albumin_min,
+			 lab.bun_max,
+			 lab.bun_min,
+			 lab.creatinine_max,
+			 lab.creatinine_min,
+			 lab.sodium_max,
+			 lab.sodium_min,
+			 lab.potassium_max,
+			 lab.potassium_min,
+			 lab.chloride_max,
+			 lab.chloride_min,
+			 lab.aniongap_max,
+			 lab.aniongap_min,
+			 lab.pt_max,
+			 lab.pt_min,
+			 lab.ptt_max,
+			 lab.ptt_min,
+			 lab.lactate_max,
+			 lab.lactate_min,
+			 urine.urineoutput AS urineoutput
+FROM vital
+LEFT JOIN public.labs_first_day lab ON vital.icustay_id = lab.icustay_id	
+LEFT JOIN public.urine_output_first_day urine ON vital.icustay_id = urine.icustay_id 
