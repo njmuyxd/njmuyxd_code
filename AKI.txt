@@ -1,0 +1,805 @@
+---MIMIC
+-- Extract all creatinine values from labevents around patient's ICU stay
+WITH cr AS (
+    SELECT
+        ie.hadm_id
+        , ie.stay_id
+        , le.charttime
+        , AVG(le.valuenum) AS creat
+    FROM `physionet-data.mimiciv_icu.icustays` ie
+    LEFT JOIN `physionet-data.mimiciv_hosp.labevents` le
+        ON ie.subject_id = le.subject_id
+            AND le.itemid = 50912
+            AND le.valuenum IS NOT NULL
+            AND le.valuenum <= 150
+            AND le.charttime >= DATETIME_SUB(ie.intime, INTERVAL '7' DAY)
+            AND le.charttime <= ie.outtime
+    GROUP BY ie.hadm_id, ie.stay_id, le.charttime
+)
+
+, cr48 AS (
+    -- add in the lowest value in the previous 48 hours
+    SELECT
+        cr.stay_id
+        , cr.charttime
+        , MIN(cr48.creat) AS creat_low_past_48hr
+    FROM cr
+    -- add in all creatinine values in the last 48 hours
+    LEFT JOIN cr cr48
+        ON cr.stay_id = cr48.stay_id
+            AND cr48.charttime < cr.charttime
+            AND cr48.charttime >= DATETIME_SUB(cr.charttime, INTERVAL '48' HOUR)
+    GROUP BY cr.stay_id, cr.charttime
+)
+
+, cr7 AS (
+    -- add in the lowest value in the previous 7 days
+    SELECT
+        cr.stay_id
+        , cr.charttime
+        , MIN(cr7.creat) AS creat_low_past_7day
+    FROM cr
+    -- add in all creatinine values in the last 7 days
+    LEFT JOIN cr cr7
+        ON cr.stay_id = cr7.stay_id
+            AND cr7.charttime < cr.charttime
+            AND cr7.charttime >= DATETIME_SUB(cr.charttime, INTERVAL '7' DAY)
+    GROUP BY cr.stay_id, cr.charttime
+)
+
+SELECT
+    cr.hadm_id
+    , cr.stay_id
+    , cr.charttime
+    , cr.creat
+    , cr48.creat_low_past_48hr
+    , cr7.creat_low_past_7day
+FROM cr
+LEFT JOIN cr48
+    ON cr.stay_id = cr48.stay_id
+        AND cr.charttime = cr48.charttime
+LEFT JOIN cr7
+    ON cr.stay_id = cr7.stay_id
+        AND cr.charttime = cr7.charttime
+;
+WITH uo_stg1 AS (
+    SELECT ie.stay_id, uo.charttime
+        , CAST(
+            DATETIME_DIFF(charttime, intime, SECOND) AS INTEGER
+        ) AS seconds_since_admit
+        , COALESCE(
+            DATETIME_DIFF(charttime, LAG(charttime) OVER (PARTITION BY ie.stay_id ORDER BY charttime), SECOND) / 3600.0 -- noqa: L016
+            , 1
+        ) AS hours_since_previous_row
+        , urineoutput
+    FROM `physionet-data.mimiciv_icu.icustays` ie
+    INNER JOIN `physionet-data.mimiciv_derived.urine_output` uo
+        ON ie.stay_id = uo.stay_id
+)
+
+, uo_stg2 AS (
+    SELECT stay_id, charttime
+        , hours_since_previous_row
+        , urineoutput
+        -- Use the RANGE partition to limit the summation to the last X hours.
+        -- RANGE operates using numeric, so we convert the charttime into
+        -- seconds since admission, and then filter to X seconds prior to the
+        -- current row, where X can be 21600 (6 hours), 43200 (12 hours),
+        -- or 86400 (24 hours).
+        , SUM(urineoutput) OVER
+        (
+            PARTITION BY stay_id
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 21600 PRECEDING AND CURRENT ROW
+        ) AS urineoutput_6hr
+
+        , SUM(urineoutput) OVER
+        (
+            PARTITION BY stay_id
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 43200 PRECEDING AND CURRENT ROW
+        ) AS urineoutput_12hr
+
+        , SUM(urineoutput) OVER
+        (
+            PARTITION BY stay_id
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 86400 PRECEDING AND CURRENT ROW
+        ) AS urineoutput_24hr
+
+        -- repeat the summations using the hours_since_previous_row column
+        -- this gives us the amount of time the UO was calculated over
+        , SUM(hours_since_previous_row) OVER
+        (
+            PARTITION BY stay_id
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 21600 PRECEDING AND CURRENT ROW
+        ) AS uo_tm_6hr
+
+        , SUM(hours_since_previous_row) OVER
+        (
+            PARTITION BY stay_id
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 43200 PRECEDING AND CURRENT ROW
+        ) AS uo_tm_12hr
+
+        , SUM(hours_since_previous_row) OVER
+        (
+            PARTITION BY stay_id
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 86400 PRECEDING AND CURRENT ROW
+        ) AS uo_tm_24hr
+    FROM uo_stg1
+)
+
+SELECT
+    ur.stay_id
+    , ur.charttime
+    , wd.weight
+    , ur.urineoutput_6hr
+    , ur.urineoutput_12hr
+    , ur.urineoutput_24hr
+
+    -- calculate rates while requiring UO documentation over at least N hours
+    -- as specified in KDIGO guidelines 2012 pg19
+    , CASE
+        WHEN uo_tm_6hr >= 6 AND uo_tm_6hr < 12
+            THEN ROUND(
+                CAST((ur.urineoutput_6hr / wd.weight / uo_tm_6hr) AS NUMERIC), 4
+            )
+        ELSE NULL END AS uo_rt_6hr
+    , CASE
+        WHEN uo_tm_12hr >= 12
+            THEN ROUND(
+                CAST((ur.urineoutput_12hr / wd.weight / uo_tm_12hr) AS NUMERIC)
+                , 4
+            )
+        ELSE NULL END AS uo_rt_12hr
+    , CASE
+        WHEN uo_tm_24hr >= 24
+            THEN ROUND(
+                CAST((ur.urineoutput_24hr / wd.weight / uo_tm_24hr) AS NUMERIC)
+                , 4
+            )
+        ELSE NULL END AS uo_rt_24hr
+
+    -- number of hours between current UO time and earliest charted UO
+    -- within the X hour window
+    , uo_tm_6hr
+    , uo_tm_12hr
+    , uo_tm_24hr
+FROM uo_stg2 ur
+LEFT JOIN `physionet-data.mimiciv_derived.weight_durations` wd
+    ON ur.stay_id = wd.stay_id
+        AND ur.charttime >= wd.starttime
+        AND ur.charttime < wd.endtime
+;
+-- This query checks if the patient had AKI according to KDIGO.
+-- AKI is calculated every time a creatinine or urine output measurement occurs.
+-- Baseline creatinine is defined as the lowest creatinine in the past 7 days.
+
+-- get creatinine stages
+WITH cr_stg AS (
+    SELECT
+        cr.stay_id
+        , cr.charttime
+        , cr.creat_low_past_7day
+        , cr.creat_low_past_48hr
+        , cr.creat
+        , CASE
+            -- 3x baseline
+            WHEN cr.creat >= (cr.creat_low_past_7day * 3.0) THEN 3
+            -- *OR* cr >= 4.0 with associated increase
+            WHEN cr.creat >= 4
+                -- For patients reaching Stage 3 by SCr >4.0 mg/dl
+                -- require that the patient first achieve ...
+                --      an acute increase >= 0.3 within 48 hr
+                --      *or* an increase of >= 1.5 times baseline
+                AND (
+                    cr.creat_low_past_48hr <= 3.7 OR cr.creat >= (
+                        1.5 * cr.creat_low_past_7day
+                    )
+                )
+                THEN 3
+            -- TODO: initiation of RRT
+            WHEN cr.creat >= (cr.creat_low_past_7day * 2.0) THEN 2
+            WHEN cr.creat >= (cr.creat_low_past_48hr + 0.3) THEN 1
+            WHEN cr.creat >= (cr.creat_low_past_7day * 1.5) THEN 1
+            ELSE 0 END AS aki_stage_creat
+    FROM `physionet-data.mimiciv_derived.kdigo_creatinine` cr
+)
+
+-- stages for UO / creat
+, uo_stg AS (
+    SELECT
+        uo.stay_id
+        , uo.charttime
+        , uo.weight
+        , uo.uo_rt_6hr
+        , uo.uo_rt_12hr
+        , uo.uo_rt_24hr
+        -- AKI stages according to urine output
+        , CASE
+            WHEN uo.uo_rt_6hr IS NULL THEN NULL
+            -- require patient to be in ICU for at least 6 hours to stage UO
+            WHEN uo.charttime <= DATETIME_ADD(ie.intime, INTERVAL '6' HOUR)
+                THEN 0
+            -- require the UO rate to be calculated over the
+            -- duration specified in KDIGO
+            -- Stage 3: <0.3 ml/kg/h for >=24 hours
+            WHEN uo.uo_tm_24hr >= 24 AND uo.uo_rt_24hr < 0.3 THEN 3
+            -- *or* anuria for >= 12 hours
+            WHEN uo.uo_tm_12hr >= 12 AND uo.uo_rt_12hr = 0 THEN 3
+            -- Stage 2: <0.5 ml/kg/h for >= 12 hours
+            WHEN uo.uo_tm_12hr >= 12 AND uo.uo_rt_12hr < 0.5 THEN 2
+            -- Stage 1: <0.5 ml/kg/h for 6–12 hours
+            WHEN uo.uo_tm_6hr >= 6 AND uo.uo_rt_6hr < 0.5 THEN 1
+            ELSE 0 END AS aki_stage_uo
+    FROM `physionet-data.mimiciv_derived.kdigo_uo` uo
+    INNER JOIN `physionet-data.mimiciv_icu.icustays` ie
+        ON uo.stay_id = ie.stay_id
+)
+
+-- get CRRT data
+, crrt_stg AS (
+    SELECT
+        stay_id
+        , charttime
+        , CASE
+            WHEN charttime IS NOT NULL THEN 3
+            ELSE NULL END AS aki_stage_crrt
+    FROM `physionet-data.mimiciv_derived.crrt`
+    WHERE crrt_mode IS NOT NULL
+)
+
+-- get all charttimes documented
+, tm_stg AS (
+    SELECT
+        stay_id, charttime
+    FROM cr_stg
+    UNION DISTINCT
+    SELECT
+        stay_id, charttime
+    FROM uo_stg
+    UNION DISTINCT
+    SELECT
+        stay_id, charttime
+    FROM crrt_stg
+)
+
+SELECT
+    ie.subject_id
+    , ie.hadm_id
+    , ie.stay_id
+    , tm.charttime
+    , cr.creat_low_past_7day
+    , cr.creat_low_past_48hr
+    , cr.creat
+    , cr.aki_stage_creat
+    , uo.uo_rt_6hr
+    , uo.uo_rt_12hr
+    , uo.uo_rt_24hr
+    , uo.aki_stage_uo
+    , crrt.aki_stage_crrt
+    -- Classify AKI using both creatinine/urine output criteria
+    , GREATEST(
+        COALESCE(cr.aki_stage_creat, 0)
+        , COALESCE(uo.aki_stage_uo, 0)
+        , COALESCE(crrt.aki_stage_crrt, 0)
+    ) AS aki_stage
+
+    -- We intend to combine together the scores from creatinine/UO by left
+    -- joining from the above temporary table which has all possible charttime.
+    -- This will guarantee we include all creatinine/UO measurements.
+    -- However, we have times where UO is measured, but not creatinine.
+    -- Thus we end up with NULLs for the creatinine column(s). Calculating
+    -- the highest stage across the columns will often only consider one stage.
+    -- For example, consider the following rows:
+    --   stay_id=123, time=10:00, cr_low_7day=4.0,  uo_rt_6hr=NULL -> stage 3
+    --   stay_id=123, time=10:30, cr_low_7day=NULL, uo_rt_6hr=0.3  -> stage 1
+    -- This results in the stage alternating from low/high across rows.
+    -- To overcome this, we create a new column which carries forward the
+    -- highest KDIGO stage from the last 6 hours. In most cases, this smooths
+    -- out any discontinuity.
+    , MAX(
+        GREATEST(
+            COALESCE(cr.aki_stage_creat, 0)
+            , COALESCE(uo.aki_stage_uo, 0)
+            , COALESCE(crrt.aki_stage_crrt, 0)
+        )
+    ) OVER
+    (
+        PARTITION BY ie.subject_id
+        ORDER BY DATETIME_DIFF(tm.charttime, ie.intime, SECOND)
+        RANGE BETWEEN 21600 PRECEDING AND CURRENT ROW
+    ) AS aki_stage_smoothed
+FROM `physionet-data.mimiciv_icu.icustays` ie
+-- get all possible charttimes as listed in tm_stg
+LEFT JOIN tm_stg tm
+    ON ie.stay_id = tm.stay_id
+LEFT JOIN cr_stg cr
+    ON ie.stay_id = cr.stay_id
+        AND tm.charttime = cr.charttime
+LEFT JOIN uo_stg uo
+    ON ie.stay_id = uo.stay_id
+        AND tm.charttime = uo.charttime
+LEFT JOIN crrt_stg crrt
+    ON ie.stay_id = crrt.stay_id
+        AND tm.charttime = crrt.charttime
+;
+
+---eICU-CRD
+DROP TABLE IF EXISTS kdigo_creatinine; CREATE TABLE kdigo_creatinine AS
+-- Extract all creatinine values from labevents around patient's ICU stay
+WITH cr AS (
+    SELECT
+        pi.patientunitstayid
+        , pi.chartoffset
+        , AVG(pi.creatinine) AS creat
+    FROM pivoted_lab pi
+    WHERE pi.creatinine IS NOT NULL 
+    AND pi.chartoffset >= 2880
+    GROUP BY patientunitstayid,chartoffset
+)
+, cr48 AS (
+    -- add in the lowest value in the previous 48 hours
+    SELECT
+        cr.patientunitstayid
+        , cr.chartoffset
+        , MIN(cr48.creat) AS creat_low_past_48hr
+    FROM cr
+    -- add in all creatinine values in the last 48 hours
+    LEFT JOIN cr cr48
+        ON cr.patientunitstayid = cr48.patientunitstayid
+            AND cr48.chartoffset < cr.chartoffset
+            AND cr48.chartoffset >= cr.chartoffset - 2880
+    GROUP BY cr.patientunitstayid, cr.chartoffset
+)
+, cr7 AS (
+    -- add in the lowest value in the previous 7 days
+    SELECT
+        cr.patientunitstayid
+        , cr.chartoffset
+        , MIN(cr7.creat) AS creat_low_past_7day
+    FROM cr
+    -- add in all creatinine values in the last 7 days
+    LEFT JOIN cr cr7
+        ON cr.patientunitstayid = cr7.patientunitstayid
+            AND cr7.chartoffset < cr.chartoffset
+            AND cr7.chartoffset >= cr.chartoffset - 10080
+    GROUP BY cr.patientunitstayid, cr.chartoffset
+)
+SELECT
+    cr.patientunitstayid
+    , cr.chartoffset
+    , cr.creat
+    , cr48.creat_low_past_48hr
+    , cr7.creat_low_past_7day
+FROM cr
+LEFT JOIN cr48
+ON cr.patientunitstayid = cr48.patientunitstayid
+AND cr.chartoffset = cr48.chartoffset
+LEFT JOIN cr7
+ON cr.patientunitstayid = cr7.patientunitstayid
+AND cr.chartoffset = cr7.chartoffset
+;
+
+
+DROP TABLE IF EXISTS kdigo_uo; CREATE TABLE kdigo_uo AS
+WITH uo_stg1 AS (
+    SELECT pi.patientunitstayid,chartoffset,chartoffset*60 AS seconds_since_admit,COALESCE(chartoffset/60, 1) AS hours_since_previous_row,urineoutput
+    FROM pivoted_uo pi
+)
+, uo_stg2 AS (
+    SELECT patientunitstayid,chartoffset
+        , hours_since_previous_row
+        , urineoutput
+        -- Use the RANGE partition to limit the summation to the last X hours.
+        -- RANGE operates using numeric, so we convert the charttime into
+        -- seconds since admission, and then filter to X seconds prior to the
+        -- current row, where X can be 21600 (6 hours), 43200 (12 hours),
+        -- or 86400 (24 hours).
+        , SUM(urineoutput) OVER
+        (
+            PARTITION BY patientunitstayid
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 21600 PRECEDING AND CURRENT ROW
+        ) AS urineoutput_6hr
+
+        , SUM(urineoutput) OVER
+        (
+            PARTITION BY patientunitstayid
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 43200 PRECEDING AND CURRENT ROW
+        ) AS urineoutput_12hr
+
+        , SUM(urineoutput) OVER
+        (
+            PARTITION BY patientunitstayid
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 86400 PRECEDING AND CURRENT ROW
+        ) AS urineoutput_24hr
+
+        -- repeat the summations using the hours_since_previous_row column
+        -- this gives us the amount of time the UO was calculated over
+        , MAX(hours_since_previous_row) OVER
+        (
+            PARTITION BY patientunitstayid
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 21600 PRECEDING AND CURRENT ROW
+        ) AS uo_tm_6hr
+
+        , MAX(hours_since_previous_row) OVER
+        (
+            PARTITION BY patientunitstayid
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 43200 PRECEDING AND CURRENT ROW
+        ) AS uo_tm_12hr
+
+        , MAX(hours_since_previous_row) OVER
+        (
+            PARTITION BY patientunitstayid
+            ORDER BY seconds_since_admit
+            RANGE BETWEEN 86400 PRECEDING AND CURRENT ROW
+        ) AS uo_tm_24hr
+    FROM uo_stg1
+)
+
+SELECT
+    ur.patientunitstayid
+    , ur.chartoffset
+    , we.admissionweight
+    , ur.urineoutput_6hr
+    , ur.urineoutput_12hr
+    , ur.urineoutput_24hr
+
+    -- calculate rates while requiring UO documentation over at least N hours
+    -- as specified in KDIGO guidelines 2012 pg19
+    , CASE
+        WHEN uo_tm_6hr >= 6 AND uo_tm_6hr < 12
+            THEN ROUND(
+                CAST((ur.urineoutput_6hr / we.admissionweight / uo_tm_6hr) AS NUMERIC), 4
+            )
+        ELSE NULL END AS uo_rt_6hr
+    , CASE
+        WHEN uo_tm_12hr >= 12
+            THEN ROUND(
+                CAST((ur.urineoutput_12hr / we.admissionweight / uo_tm_12hr) AS NUMERIC)
+                , 4
+            )
+        ELSE NULL END AS uo_rt_12hr
+    , CASE
+        WHEN uo_tm_24hr >= 24
+            THEN ROUND(
+                CAST((ur.urineoutput_24hr / we.admissionweight / uo_tm_24hr) AS NUMERIC)
+                , 4
+            )
+        ELSE NULL END AS uo_rt_24hr
+
+    -- number of hours between current UO time and earliest charted UO
+    -- within the X hour window
+    , uo_tm_6hr
+    , uo_tm_12hr
+    , uo_tm_24hr
+FROM uo_stg2 ur
+LEFT JOIN weight_icustay_detail_modify_eicu we
+ON ur.patientunitstayid = we.patientunitstayid
+;
+
+
+
+
+DROP TABLE IF EXISTS kdigo_stages; CREATE TABLE kdigo_stages AS
+WITH cr_stg AS (
+    SELECT
+        cr.patientunitstayid
+        , cr.chartoffset
+        , cr.creat_low_past_7day
+        , cr.creat_low_past_48hr
+        , cr.creat
+        , CASE
+            -- 3x baseline
+            WHEN cr.creat >= (cr.creat_low_past_7day * 3.0) THEN 3
+            -- *OR* cr >= 4.0 with associated increase
+            WHEN cr.creat >= 4
+                -- For patients reaching Stage 3 by SCr >4.0 mg/dl
+                -- require that the patient first achieve ...
+                --      an acute increase >= 0.3 within 48 hr
+                --      *or* an increase of >= 1.5 times baseline
+                AND (cr.creat >= (
+                        1.5 * cr.creat_low_past_7day
+                    )
+                )
+                THEN 3
+            -- TODO: initiation of RRT
+            WHEN cr.creat >= (cr.creat_low_past_7day * 2.0) THEN 2
+            WHEN cr.creat >= (cr.creat_low_past_48hr + 0.3) THEN 1
+            WHEN cr.creat >= (cr.creat_low_past_7day * 1.5) THEN 1
+            ELSE 0 END AS aki_stage_creat
+    FROM kdigo_creatinine cr
+)
+-- stages for UO / creat
+, uo_stg AS (
+    SELECT
+        uo.patientunitstayid
+        , uo.chartoffset
+        , uo.admissionweight
+        , uo.uo_rt_6hr
+        , uo.uo_rt_12hr
+        , uo.uo_rt_24hr
+        -- AKI stages according to urine output
+        , CASE
+            -- require patient to be in ICU for at least 6 hours to stage UO
+            WHEN uo.chartoffset <= 360 THEN 0
+            -- require the UO rate to be calculated over the
+            -- duration specified in KDIGO
+            -- Stage 3: <0.3 ml/kg/h for >=24 hours
+            WHEN uo.uo_tm_24hr >= 24 AND uo.uo_rt_24hr < 0.3 THEN 3
+            -- *or* anuria for >= 12 hours
+            WHEN uo.uo_tm_12hr >= 12 AND uo.uo_rt_12hr = 0 THEN 3
+            -- Stage 2: <0.5 ml/kg/h for >= 12 hours
+            WHEN uo.uo_tm_12hr >= 12 AND uo.uo_rt_12hr < 0.5 THEN 2
+            -- Stage 1: <0.5 ml/kg/h for 6–12 hours
+            WHEN uo.uo_tm_6hr >= 6 AND uo.uo_rt_6hr < 0.5 THEN 1
+            ELSE 0 END AS aki_stage_uo
+    FROM kdigo_uo uo
+)
+, tm_stg AS (
+    SELECT
+        patientunitstayid, chartoffset
+    FROM cr_stg
+    UNION DISTINCT
+    SELECT
+        patientunitstayid, chartoffset
+    FROM uo_stg
+)
+
+SELECT
+    ie.patientunitstayid
+    , tm.chartoffset
+    , cr.creat_low_past_7day
+    , cr.creat_low_past_48hr
+    , cr.creat
+    , cr.aki_stage_creat
+    , uo.uo_rt_6hr
+    , uo.uo_rt_12hr
+    , uo.uo_rt_24hr
+    , uo.aki_stage_uo
+    -- Classify AKI using both creatinine/urine output criteria
+    , GREATEST(
+        COALESCE(cr.aki_stage_creat, 0)
+        , COALESCE(uo.aki_stage_uo, 0)
+    ) AS aki_stage
+
+    -- We intend to combine together the scores from creatinine/UO by left
+    -- joining from the above temporary table which has all possible charttime.
+    -- This will guarantee we include all creatinine/UO measurements.
+    -- However, we have times where UO is measured, but not creatinine.
+    -- Thus we end up with NULLs for the creatinine column(s). Calculating
+    -- the highest stage across the columns will often only consider one stage.
+    -- For example, consider the following rows:
+    --   stay_id=123, time=10:00, cr_low_7day=4.0,  uo_rt_6hr=NULL -> stage 3
+    --   stay_id=123, time=10:30, cr_low_7day=NULL, uo_rt_6hr=0.3  -> stage 1
+    -- This results in the stage alternating from low/high across rows.
+    -- To overcome this, we create a new column which carries forward the
+    -- highest KDIGO stage from the last 6 hours. In most cases, this smooths
+    -- out any discontinuity.
+    , MAX(
+        GREATEST(
+            COALESCE(cr.aki_stage_creat, 0)
+            , COALESCE(uo.aki_stage_uo, 0)
+        )
+    ) OVER
+    (   PARTITION BY ie.patientunitstayid
+        ORDER BY tm.chartoffset * 60
+        RANGE BETWEEN 21600 PRECEDING AND CURRENT ROW
+    ) AS aki_stage_smoothed
+FROM icustay_detail ie
+-- get all possible charttimes as listed in tm_stg
+LEFT JOIN tm_stg tm
+    ON ie.patientunitstayid = tm.patientunitstayid
+LEFT JOIN cr_stg cr
+    ON ie.patientunitstayid = cr.patientunitstayid
+        AND tm.chartoffset = cr.chartoffset
+LEFT JOIN uo_stg uo
+    ON ie.patientunitstayid = uo.patientunitstayid
+        AND tm.chartoffset = uo.chartoffset
+;
+---SICdb
+# This script example documents the algorithm of the KDIGO_AKI_168 field.
+# Note that the urine output method may overestimate kidne injury
+
+
+import sys
+import matplotlib.pyplot as plt
+from random import random
+import os
+
+rds_path=os.path.dirname(__file__)+r"\..\RooDataServer\RooDataServer\Python"
+sys.path.append(rds_path)
+
+import RooDataServer
+
+roodata=RooDataServer.RooDataServer()
+roodata.Connect()
+sicdb=roodata.LoadDataset("sicdb")
+targetcur=sicdb.cursor() # this is a default python mysql cursor
+
+def GetValue(query,param=None,nullvalue=None):
+    global targetcur
+    targetcur.execute(query,param)
+    ret=targetcur.fetchone()  
+    return ret[0] if ret is not None else nullvalue
+
+# --- Set metadata ---
+
+creatinine_id = 367
+observation_hours=168  # time of observation
+target_var_name="KDIGO_AKI_168" # target field name
+target_id =sicdb.GetRefID("ProcessedFields",target_var_name,True) # creates a new reference if needed
+target_id_only_crea =sicdb.GetRefID("ProcessedFields",target_var_name+"_OC",True)
+aki_ids = [sicdb.GetRefID("KDIGO_AKI","0",True),
+                    sicdb.GetRefID("KDIGO_AKI","1",True),
+                    sicdb.GetRefID("KDIGO_AKI","2",True),
+                    sicdb.GetRefID("KDIGO_AKI","3",True)]
+
+
+
+# --- Fetch patient list ---
+#targetcur.execute("SELECT caseid,WeightOnAdmission/1000,HeartSurgeryEndOffset,HeightOnAdmission FROM cases WHERE HeartSurgeryEndOffset >0")
+targetcur.execute("SELECT caseid,WeightOnAdmission/1000,HeartSurgeryEndOffset,HeightOnAdmission FROM cases")
+
+patients=targetcur.fetchall()
+
+
+kdigo_stats_caseid={}
+onlycrea=0
+count_anuria=0
+# --- Creatinine  ---
+kdigocount = [0,0,0,0]
+nocreacount=0
+for patient in patients:
+    kdigo=0
+    weight=patient [1]
+    caseid=patient [0]
+    offsetbegin = 0
+    offsetend=offsetbegin + (3600*observation_hours)
+    creatinine_baseline = GetValue("SELECT LaboratoryValue FROM laboratory WHERE laboratoryid=367 AND caseid=%s AND offset>-86400 AND offset<%s ORDER BY offset ASC LIMIT 1",(caseid,offsetend))
+    creatinine_max48 = GetValue("SELECT Max(LaboratoryValue) FROM laboratory WHERE laboratoryid=367 AND  caseid=%s AND offset>=%s and offset <%s GROUP BY caseid",(caseid,offsetbegin,offsetbegin+48*3600),0)
+    creatinine_max = GetValue("SELECT Max(LaboratoryValue) FROM laboratory WHERE laboratoryid=367 AND  caseid=%s AND offset>=%s and offset <%s GROUP BY caseid",(caseid,offsetbegin,offsetend))
+    crrt=GetValue("SELECT id FROM data_float_h WHERE dataid = 723 and caseid=%s AND offset>=%s and offset <%s LIMIT 1",(caseid,offsetbegin,offsetend))
+
+    if crrt is not None:
+        kdigo=3
+
+    if creatinine_baseline is None or creatinine_max is None:
+        nocreacount=nocreacount+1
+    else:
+        # Note: we ignore that in KDIGO definition there is no staging between 1.9 and <2.0 and changed it to >2
+        if creatinine_max48 > (creatinine_baseline+0.3):kdigo=1
+        if creatinine_max > (creatinine_baseline*1.5):kdigo=1
+        if creatinine_max > (creatinine_baseline*2):kdigo=2
+        if creatinine_max > (creatinine_baseline*3):kdigo=3
+        if creatinine_max > 4 and (creatinine_max-creatinine_baseline)>0.5: kdigo=3            
+    
+    kdigocount[kdigo] = kdigocount[kdigo]+1
+    kdigo_stats_caseid[caseid] = kdigo
+print ("Step one finished. Skipped patients for no data: ", nocreacount)
+print("creatinine",kdigocount)
+plt.pie(kdigocount,labels=["0","1","2","3"])
+plt.show()
+
+
+def CalculateAverageInRange(hour_from, hour_to, values):
+    if not hour_from in values or not hour_to in values: return 0,0,[]
+    valsum=0
+    count=0
+    values_used=[]
+    for i in range(hour_from,hour_to+1):
+        if i in values:
+            valsum+=values[i]
+            count+=1
+            values_used.append((i,values[i]))
+    avg = valsum / (hour_to-hour_from+1)
+
+    return avg,count,values_used
+
+# --- Urine  ---
+kdigo_urine_count = [0,0,0,0]
+for patient in patients:
+    kdigo=0
+    weight=70 #patient [1]
+    if weight == 0:weight=70
+    caseid=patient [0]
+    offsetbegin = 0#patient[2]
+    offsetend=offsetbegin + (3600*observation_hours)
+    targetcur.execute("SELECT floor(offset/3600),val FROM data_float_h WHERE caseid=%s and dataid=725 and offset>=%s and offset<%s ORDER BY offset ASC ",(caseid,offsetbegin,offsetend))
+    hourly_values_raw = targetcur.fetchall()
+    #hourly_values={x[0]: x[1] for x in hourly_values_raw }
+    
+    # KDIGO is a little bit unclear defined, as "more than 6 hours" is difficult to interprete. 
+    
+    # We have decided to use a moving average method, which calculates averages for every plausible timespan (i.e. 0-7, 1-8, 2-9, 3-10,...), 
+    # as this meets the definition of KDIGO best.
+    # Note: KDIGO defines <0.5/kg/h for >6h. As this definition is met with 7h, the selected timespan is 7h
+    # Note: KDIGO does not define if output is <0.5/kg/h for >6h in average or absolutely, we use average
+        
+    if len(hourly_values_raw) ==0:continue # no data (this occurs if patient has no catheter)
+    hourly_values={x[0]: x[1] for x in hourly_values_raw }
+    
+    offsetbegin_h=offsetbegin/3600
+    observation_hour_offset=offsetbegin // 3600
+    kdigo=0
+    for i in range(offsetbegin,offsetend,3600):# loop for every hour in observation time
+       hour =  (i // 3600)
+       urine_sum=0
+       urine_avg=0
+       urine_count=0
+       anuria=0
+       if hour > 6+observation_hour_offset:
+          urine_avg,urine_count,values_used = CalculateAverageInRange(hour-6,hour,hourly_values) # = average of last 7 hours
+          
+          if urine_avg / weight < 0.5 and urine_count>0 :kdigo=1
+       if hour > 12+observation_hour_offset:
+          # if hour-12 in hourly_values and hour-11 in hourly_values and hour-10 in hourly_values and hour-9 in hourly_values and hour-8 in hourly_values and hour-7 in hourly_values:
+           
+           if hour-12 in hourly_values and hour in hourly_values:
+
+               
+               urine_avg,urine_count,values_used = CalculateAverageInRange(hour-12,hour,hourly_values) 
+               if urine_avg / weight < 0.5 and urine_count>0 :
+                   kdigo=2
+                   #if random()>0.97:print(values_used)
+               if urine_avg==0 and urine_count>0:anuria=1
+       if hour > 24+observation_hour_offset:
+            if hour-24 in hourly_values and hour in hourly_values: 
+               urine_avg,urine_count,values_used = CalculateAverageInRange(hour-24,hour,hourly_values) 
+
+               if urine_avg / weight < 0.3 and urine_count>0 :kdigo=3             
+    kdigo_urine_count[kdigo] = kdigo_urine_count[kdigo]+1
+    if kdigo_stats_caseid[caseid]>kdigo:onlycrea+=1
+    if kdigo_stats_caseid[caseid]<kdigo: kdigo_stats_caseid[caseid]=kdigo
+    if anuria==1:count_anuria+=1
+    
+   
+    
+    
+print("urine",kdigo_urine_count)
+plt.pie(kdigo_urine_count,labels=["0","1","2","3"])
+plt.show()   
+
+# calculate sums for validation and plausibility check
+combined = [0,0,0,0]
+for kdigo in kdigo_stats_caseid.values():
+    combined[kdigo] = combined[kdigo]+1
+
+print("combined",combined)
+plt.pie(combined,labels=["0","1","2","3"])
+plt.show()   
+
+print("OnlyCrea",onlycrea)
+print("CountAnuria",count_anuria)
+
+
+
+
+import unittest
+class Validate(unittest.TestCase):
+    def test_all_patients(self):
+        global combined
+        global patients
+        self.assertEqual(sum(combined),len(patients),"Amount of patients != Sum")
+    def test_all_over_0(self):
+        global combined
+        self.assertTrue(combined[0]>0 and combined[1]>0 and combined[2]>0 and combined[2]>0,"Not all kdigo classes found")
+    def test_inplausible(self):
+        global combined
+        self.assertLess(combined[3], combined[0],"implausible:kdigo 3>kdigo 0")
+unittest.main(exit=False)
+
+# --- Update data ---
+for patient in patients:
+    caseid=patient[0]
+    targetcur.execute("REPLACE INTO data_ref (CaseID,FieldID,RefID) VALUES (%s,%s,%s)",(caseid,target_id,aki_ids[kdigo_stats_caseid[caseid]]))
+    
+sicdb.commit() # commit transaction (autocommit is off on default)
